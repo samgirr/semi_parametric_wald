@@ -1,0 +1,6 @@
+numpy
+scipy
+pandas
+matplotlib
+gaffke==0.1.2
+pytest

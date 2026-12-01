@@ -1,0 +1,197 @@
+\documentclass[11pt]{article}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,graphicx}
+\makeatletter  % \needspace{h}: start a new page unless h of space is left (as in the needspace package)
+\newcommand{\needspace}[1]{\par\penalty-100\begingroup\setlength{\dimen@}{#1}\dimen@ii\pagegoal
+  \advance\dimen@ii-\pagetotal\ifdim\dimen@>\dimen@ii\ifdim\dimen@ii>\z@\vfil\fi\break\fi\endgroup}
+\makeatother
+\usepackage[colorlinks=true,urlcolor=blue,linkcolor=blue]{hyperref}
+\newcommand{\Bern}{\mathrm{Bernoulli}}
+\newcommand{\Unif}{\mathrm{Uniform}}
+\newcommand{\BetaD}{\mathrm{Beta}}
+\newcommand{\1}{\mathbf{1}}
+\newcommand{\resfig}[1]{\par\smallskip\noindent\includegraphics[width=\linewidth]{results/j1_#1.pdf}}
+\title{Simulation environments for the expected conditional Wald functional}
+\date{30 November 2026}
+\begin{document}
+\maketitle
+
+\noindent Target: $\Psi(P,x)=\dfrac{E[Y\mid Z=1,X=x]-E[Y\mid Z=0,X=x]}{E[A\mid Z=1,X=x]-E[A\mid Z=0,X=x]}$, \quad $\Psi(P)=E[\Psi(P,X)]$.
+
+\noindent Instrument strength is measured by the first-stage $F$ in stratum $x$,
+\[
+F_x \approx \frac{n_x\, e(x)\{1-e(x)\}\, \gamma(x)^2}{\operatorname{Var}(A\mid Z,X=x)},
+\qquad \gamma(x)=E[A\mid Z=1,x]-E[A\mid Z=0,x].
+\]
+The $F$ values below are at $n=1000$, from the population arm variances (exact for binary $A$; $4\times10^7$ draws for continuous $A$).
+
+\section{Binary $A$, $J=4$ strata (E1 weak, E2 strong)}
+\begin{align*}
+X &\sim \Unif\{1,2,3,4\},\\
+Z\mid X=x &\sim \Bern(e(x)),\quad e=(0.3,\,0.5,\,0.5,\,0.7)\ \text{(known)},\\
+P(C=\mathrm{co}\mid x)&=\gamma(x),\quad P(C=\mathrm{at}\mid x)=P(C=\mathrm{nt}\mid x)=\tfrac{1-\gamma(x)}{2},\quad C\perp Z\mid X,\\
+A &= \1\{C=\mathrm{at}\}+Z\,\1\{C=\mathrm{co}\},\\
+Y\mid C,A,X=x &\sim \Bern(m),\quad
+m=\begin{cases}0.6 & C=\mathrm{at}\\ 0.3 & C=\mathrm{nt}\\ 0.35+\tau(x)\,(A-\tfrac12) & C=\mathrm{co}\end{cases},
+\quad \tau=(0.1,\,0.2,\,0.3,\,0.4).
+\end{align*}
+\paragraph{The compliance type $C$.} $C$ is a hidden label for each unit that says how its treatment reacts to the instrument. Write $A(z)$ for the treatment the unit would take if it got $Z=z$. Then
+\begin{center}
+\begin{tabular}{llll}
+\toprule
+$C$ & $A(0)$ & $A(1)$ & meaning\\
+\midrule
+co (complier) & 0 & 1 & treated only when $Z=1$\\
+at (always-taker) & 1 & 1 & treated whatever $Z$ is\\
+nt (never-taker) & 0 & 0 & never treated\\
+\bottomrule
+\end{tabular}
+\end{center}
+A fourth type, the defier ($A(0)=1$, $A(1)=0$), is ruled out (monotonicity), so the observed treatment is $A=A(Z)=\1\{C=\mathrm{at}\}+Z\,\1\{C=\mathrm{co}\}$.
+\begin{itemize}
+\item $C$ is never observed: we see only $A(Z)$. A unit with $Z=0$ and $A=1$ must be an always-taker, but one with $Z=0$ and $A=0$ may be a never-taker or a complier.
+\item $C\perp Z\mid X$ because $Z$ is randomized. Hence the first stage is the complier share: $E[A\mid Z=1,x]-E[A\mid Z=0,x]=P(C=\mathrm{co}\mid x)=\gamma(x)$.
+\item $Y$ depends on $C$ (here always-takers have $P(Y=1)=0.6$ and never-takers $0.3$). This is the confounding: treated and untreated units differ for reasons other than the treatment. Only compliers change $A$ with $Z$, so $\Psi(P,x)=\tau(x)$ is the treatment effect among compliers (the local average treatment effect).
+\item Example, E3: $5\%$ compliers, $47.5\%$ always-takers, $47.5\%$ never-takers. In the code $C$ is drawn from one $U\sim\Unif(0,1)$: $U<\gamma$ gives a complier, the next $\texttt{at\_share}\,(1-\gamma)$ an always-taker, the rest never-takers.
+\end{itemize}
+Then $E[A\mid Z=1,x]-E[A\mid Z=0,x]=\gamma(x)$, $E[Y\mid Z=1,x]-E[Y\mid Z=0,x]=\gamma(x)\tau(x)$, so
+\[
+\Psi(P,x)=\tau(x)\in[-1,1],\qquad \Psi(P)=\tfrac14(0.1+0.2+0.3+0.4)=0.25 .
+\]
+
+\section{Binary $A$, $J=1$ (E3 weak, E4 strong)}
+Same laws with $X$ constant, $e=0.5$, $\tau=0.25$:
+\begin{align*}
+Z&\sim\Bern(0.5),\quad P(C=\mathrm{co})=\gamma,\ P(C=\mathrm{at})=P(C=\mathrm{nt})=\tfrac{1-\gamma}{2},\\
+A&=\1\{C=\mathrm{at}\}+Z\,\1\{C=\mathrm{co}\},\qquad
+Y\mid C,A\sim\Bern(m),\ m\in\{0.6,\ 0.3,\ 0.35+0.25(A-\tfrac12)\},\\
+\Psi(P)&=\frac{\operatorname{Cov}(Y,Z)}{\operatorname{Cov}(A,Z)}=0.25 .
+\end{align*}
+\textbf{E7 (weak, maximal confounding).} As E3 ($\gamma=0.05$) but always-takers have $Y=1$ and never-takers $Y=0$, so $m\in\{1,\ 0,\ 0.35+0.25(A-\tfrac12)\}$. Then $\rho=\operatorname{corr}(Y-\tau A,\ A-E[A\mid Z])\approx0.94$, against $0.05$ in E3; $\Psi(P)=0.25$ is unchanged because always- and never-takers do not respond to $Z$.
+
+\textbf{E8 (rare outcome).} $\gamma=0.3$ (strong), always- and never-takers have $Y=1$ with probability $0.01$, compliers with probability $0$ untreated and $0.25$ treated: $m\in\{0.01,\ 0.01,\ 0.125+0.25(A-\tfrac12)\}$. Then $P(Y=1\mid Z=0)\approx0.007$ and $P(Y=1)\approx0.044$ (about one event in the control arm at $n=250$), and $\Psi(P)=0.25$.
+
+\textbf{E10, E11 (unbalanced instrument).} As E3 and E4, except that $Z\sim\Bern(0.2)$ instead of $\Bern(0.5)$.
+
+\textbf{E9 (one-sided noncompliance).} As E3 ($\gamma=0.05$) but every non-complier is a never-taker: $P(C=\mathrm{at})=0$, $P(C=\mathrm{nt})=0.95$, so $A=0$ whenever $Z=0$ and $P(A=1)=0.025$. $\operatorname{Var}(A\mid Z)$ is tiny, so $F\approx26$ at $n=1000$ (against $2.5$ in E3), yet $\Psi$ is estimated with the same complier share and the intervals stay wide.
+
+\textbf{E12, E13 (Smucler et al.\ 2025).} Their generator (\texttt{src/dgp.py}) is
+$U,X\sim N(0,1)$, $Z\sim\Bern(0.5)$, $A=\1\{\pi Z\1\{X>0\}+U>0\}$, $Y=2\operatorname{sign}(U)$, with strong $\pi=5$ and weak $\pi=0.15/\sqrt n$.
+Rescaled to $[0,1]$, $Y'=(Y+2)/4=\1\{U>0\}$. In our types: $U>0$ is an always-taker ($50\%$, $Y'=1$); with $X>0$, $-\pi<U\le0$ is a complier ($Y'=0$ treated or not) and $U\le-\pi$ a never-taker; with $X\le0$, $U\le0$ is a never-taker ($Y'=0$). So
+\[
+\gamma=\tfrac12\{\Phi(0)-\Phi(-\pi)\},\qquad P(\mathrm{at})=\tfrac12,\qquad m\in\{1,\ 0,\ 0\},\qquad \tau=0,\qquad \Psi(P)=0 .
+\]
+E12 ($\pi=5$): $\gamma=0.25$, $F\approx70$ at $n=1000$, $\rho\approx0.8$. E13 ($\pi=0.15/\sqrt n$): $\gamma_n=0.0299/\sqrt n$ ($0.095\%$ at $n=1000$), a drifting design with $F\approx0$ (median $F\approx0.45$, as with no instrument) and $\rho\approx1$. The law of $(Z,A,Y')$ matches their generator cell by cell (checked with $4\times10^6$ draws for E12 and $4\times10^7$ for E13). $X$ only switches the first stage on, so it is not a stratum: with $X\le0$ there are no compliers.
+
+\textbf{E14, E15 (rare outcome, no effect).} Strong instrument ($\gamma=0.3$, $P(\mathrm{at})=P(\mathrm{nt})=0.35$) and the same outcome probability $p$ for every unit, treated or not: $m\in\{p,\ p,\ p\}$, so $\tau=0$ and $\Psi(P)=0$. E14 has $p=0.01$ and an unbalanced instrument, $Z\sim\Bern(0.1)$; E15 has $p=0.003$ (about half the $0.6\%$ mortality of the vitamin A trial of Sommer and Zeger 1991) and $Z\sim\Bern(0.5)$.
+
+\subsection*{Unit types (binary $A$ and $Y$, $J=1$)}
+The binary-outcome literature describes a population by the share of each unit type: a compliance type (complier, always-taker, never-taker) crossed with an outcome type, always-responder $Y(0)=Y(1)=1$, non-responder $Y(0)=Y(1)=0$, helped $(0,1)$ or hurt $(1,0)$ (Loh and Richardson 2013; Ding and Miratrix 2019). By the exclusion restriction always- and never-takers have $Y(0)=Y(1)$. For compliers the data fix only $P(Y=1)$ in each arm; the table shows the coupling with no hurt units.
+\begin{center}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccc}
+\toprule
+Env. & compliers (outcome types) & always-takers, $P(Y{=}1)$ & never-takers, $P(Y{=}1)$ & non-responders\\
+\midrule
+E3 & 5\% (25\% helped, 22.5\% always, 52.5\% non) & 47.5\%, 0.6 & 47.5\%, 0.3 & 55\%\\
+E4 & 50\% (as E3) & 25\%, 0.6 & 25\%, 0.3 & 54\%\\
+E7 & 5\% (as E3) & 47.5\%, 1 & 47.5\%, 0 & 50\%\\
+E8 & 30\% (25\% helped, 75\% non) & 35\%, 0.01 & 35\%, 0.01 & 92\%\\
+E9 & 5\% (as E3) & 0\% & 95\%, 0.3 & 69\%\\
+E12 & 25\% (100\% non) & 50\%, 1 & 25\%, 0 & 50\%\\
+E13 & 0.1\% (100\% non) & 50\%, 1 & 49.9\%, 0 & 50\%\\
+E14 & 30\% (1\% always, 99\% non) & 35\%, 0.01 & 35\%, 0.01 & 99\%\\
+E15 & 30\% (0.3\% always, 99.7\% non) & 35\%, 0.003 & 35\%, 0.003 & 99.7\%\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Continuous $A\in[0,1]$, $J=1$ (E5 weak, E6 strong)}
+$U$ is an unobserved confounder of $A$ and $Y$; $\phi=10$ is the Beta precision.
+\begin{align*}
+Z&\sim\Bern(0.5),\qquad U\sim\Unif(0,1),\quad U\perp Z,\\
+A\mid Z,U&\sim\BetaD\big(\mu\phi,\,(1-\mu)\phi\big),\quad \mu=0.2+\gamma Z+0.3\,U,\\
+Y\mid A,U&\sim\Bern\big(0.2+\tau A+0.3\,U\big),\quad \tau=0.25 .
+\end{align*}
+Then $E[A\mid Z=1]-E[A\mid Z=0]=\gamma$ and $E[Y\mid Z=1]-E[Y\mid Z=0]=\tau\gamma$, so $\Psi(P)=\tau=0.25$.
+Both means stay in $[0.2,\,0.8]$ for $\gamma\le0.3$. The naive regression of $Y$ on $A$ is biased upward through $U$.
+
+\section{Parameter values}\label{sec:params}
+\begin{center}
+\begin{tabular}{@{}llccc@{}}
+\toprule
+Env. & Design & $\gamma$ & $F$ per stratum at $n=1000$ & $\Psi(P)$\\
+\midrule
+E1 & binary $A$, $J=4$, weak & $(0.1,0.1,0.1,0.1)$ & $\approx 2$ & 0.25\\
+E2 & binary $A$, $J=4$, strong & $(0.5,0.6,0.7,0.8)$ & $\approx 70$ to $370$ & 0.25\\
+E3 & binary $A$, $J=1$, weak & $0.05$ & $\approx 2.5$ & 0.25\\
+E4 & binary $A$, $J=1$, strong & $0.5$ & $\approx 330$ & 0.25\\
+E5 & continuous $A$, $J=1$, weak & $0.02$ & $\approx 3.6$ & 0.25\\
+E6 & continuous $A$, $J=1$, strong & $0.3$ & $\approx 820$ & 0.25\\
+E7 & binary $A$, $J=1$, weak, $\rho\approx0.94$ & $0.05$ & $\approx 2.5$ & 0.25\\
+E8 & binary $A$, $J=1$, rare outcome & $0.3$ & $\approx 100$ & 0.25\\
+E9 & binary $A$, $J=1$, one-sided & $0.05$ & $\approx 26$ & 0.25\\
+E10 & binary $A$, $J=1$, weak, $e=0.2$ & $0.05$ & $\approx 1.6$ & 0.25\\
+E11 & binary $A$, $J=1$, strong, $e=0.2$ & $0.5$ & $\approx 210$ & 0.25\\
+E12 & Smucler et al., strong, $\rho\approx0.8$ & $0.25$ & $\approx 70$ & 0\\
+E13 & Smucler et al., weak, $\rho\approx1$ & $0.00095$ & $\approx 0$ & 0\\
+E14 & binary $A$, $J=1$, 1\% outcome, $e=0.1$ & $0.3$ & $\approx 36$ & 0\\
+E15 & binary $A$, $J=1$, 0.3\% outcome & $0.3$ & $\approx 100$ & 0\\
+\bottomrule
+\end{tabular}
+\end{center}
+Local-to-zero weak versions keep $F$ fixed as $n$ grows: $\gamma_n=3.16/\sqrt n$ (E1), $1.58/\sqrt n$ (E3), $0.63/\sqrt n$ (E5); E13 is always drifting, $\gamma_n=0.0299/\sqrt n$.
+Sample sizes $n\in\{250,500,1000,2000,5000\}$, 10{,}000 replications each.
+\subsection*{Purpose of each environment}
+Under each $J=1$ design: coverage (left; bars $\pm1.96$ Monte Carlo SE, dotted line 0.95; the axis goes below 0.90 only where a method falls there) and median width (right; dashed: efficient Wald width $2z_{0.975}\sqrt{V(P)/n}$, capped at 2) of the Gaffke interval of eq.~(8), Anderson--Rubin (AR) and the plug-in Wald interval, 10{,}000 replications per cell.
+\begin{itemize}
+\item \textbf{E1} (weak, binary $A$, $J=4$): stratified weak-instrument case. Expect the plug-in Wald interval to be unreliable and robust intervals to stay valid but wide. Not run yet ($J>1$ is paused).
+\item \textbf{E2} (strong, binary $A$, $J=4$): regular stratified case with varying known propensities. Expect all methods to cover and efficient ones to approach the efficient Wald width. Not run yet ($J>1$ is paused).
+\needspace{8cm}\item \textbf{E3} (weak, binary $A$, $J=1$): the classic weak Wald ratio. Expect Wald to be unreliable and AR / Gaffke to return wide, often full $[-1,1]$, intervals while keeping coverage.\resfig{E3}
+\needspace{8cm}\item \textbf{E4} (strong, binary $A$, $J=1$): regular single-stratum benchmark. Expect every method to cover and the Gaffke width to converge to the efficient Wald width.\resfig{E4}
+\needspace{8cm}\item \textbf{E5} (weak, continuous $A$, $J=1$): weak instrument with a continuous treatment and an unobserved confounder $U$. Same expectations as E3, with every score value distinct.\resfig{E5}
+\needspace{8cm}\item \textbf{E6} (strong, continuous $A$, $J=1$): regular case with a continuous treatment and confounding. Expect all methods to cover and the Gaffke width to approach the efficient width.\resfig{E6}
+\needspace{8cm}\item \textbf{E7} (weak, binary $A$, $J=1$, maximal confounding): the standard weak-IV stress case. With high endogeneity the Wald interval should under-cover, while AR and Gaffke stay valid. (In E3--E6 the endogeneity is small, $\rho\le0.09$, which is why Wald over-covers there.)\resfig{E7}
+\needspace{8cm}\item \textbf{E8} (rare outcome, strong instrument): very few events, about one in the control arm at $n=250$. The CLT behind Wald and AR is poor here, so this is where the finite-sample guarantee of Gaffke should matter.\resfig{E8}
+\needspace{8cm}\item \textbf{E9} (one-sided noncompliance): E3 with the 95\% who do not respond to $Z$ all never-takers, as in an encouragement trial. The first stage is precise ($F\approx26$) but the complier share is small, so it separates a weak first stage from a small complier share.\resfig{E9}
+\needspace{13cm}\item \textbf{E10, E11} (E3 and E4 with $e=0.2$): only 20\% of units have $Z=1$. $\Psi$ is unchanged, but the variance of the arm contrasts scales like $1/\{e(1-e)\}$ (so $F$ drops by about 36\% and the efficient width grows by about 25\%), and the weight $w(Z)$ is $+5$ or $-1.25$ instead of $\pm2$, which skews the score and widens the Gaffke bounds.\resfig{E10}\resfig{E11}
+\needspace{8cm}\item \textbf{E12} (Smucler et al., strong): a published design, so our results can be set next to theirs. Strong instrument, strong confounding ($\rho\approx0.8$) and $\Psi=0$; expect every method to cover at large $n$.\resfig{E12}
+\needspace{8cm}\item \textbf{E13} (Smucler et al., weak): $\Psi$ is essentially unidentified. A valid interval must be close to $[-1,1]$ in at least 95\% of samples. Since $Y'=A$ except for the rare treated compliers, $\hat\psi\approx1$ with a near-zero standard error, so Wald should almost never cover.\resfig{E13}
+\needspace{8cm}\item \textbf{E14} (1\% outcome, no effect, $e=0.1$): a failure mode of AR and Wald. Only 10\% of units have $Z=1$, so at $n=1000$ that arm has about one event, and none in 37\% of samples. The AR statistic at the true $\psi=0$ is then about $\sqrt{\text{number of events in the $Z=0$ arm}}\approx3$, so AR rejects the truth; expect AR and Wald to under-cover badly at moderate $n$, and Gaffke, which uses the known range of the score, to stay valid.\resfig{E14}
+\needspace{8cm}\item \textbf{E15} (0.3\% outcome, no effect): a failure mode of Gaffke's width. The score can take values near $\pm2$ while its standard deviation is about $0.11$; the Dirichlet weight on the bounds keeps the Gaffke interval wider than Wald and AR until $n$ is large. Expect every method to cover and Gaffke to be clearly wider even at $n=5000$.\resfig{E15}
+\needspace{13cm}\item \textbf{Drifting} (E1, E3, E5, E13): $\gamma_n=\gamma\sqrt{1000/n}$ keeps the first-stage $F$ fixed as $n$ grows (Staiger--Stock), so the design stays weak at every $n$. It checks that validity does not rely on the instrument becoming stronger with $n$. Drifting E3 and E5 are below (E13 is above; drifting E1 is not run yet).\resfig{E3-drift}\resfig{E5-drift}
+\end{itemize}
+
+
+\section{Results for the $J=1$ designs}
+The figure under each design's purpose (Section~\ref{sec:params}) shows the coverage and median width of the Gaffke interval of eq.~(8), Anderson--Rubin (AR) and the plug-in Wald interval, with 10{,}000 replications per cell. In summary:
+\begin{itemize}
+\item \textbf{Coverage.} Gaffke covers at least 0.95 in all 75 cells, lowest 0.9514 (E7, $n=5000$, Monte Carlo SE 0.002). AR goes down to 0.944 in E8 ($n=250$) and to 0.60 in E14 ($n=500$). Wald goes down to 0.77 in E7, 0.65 in E14 and 0.09 in E13.
+\item \textbf{Width, strong designs} (E4, E6, E8, E11, E12). Gaffke is 1.14 to 1.53 times the efficient width at $n=250$ (widest in the rare-outcome E8) and 1.03 to 1.06 times at $n=5000$.
+\item \textbf{Weak designs.} Valid intervals are often the full $[-1,1]$. Wald is narrower because its standard error is computed at its own estimate. It over-covers when the endogeneity is low (E3, E5, E10 and the drifting versions) and under-covers when it is high (E7, E13).
+\item \textbf{E14, E15} (rare outcome, no effect). In E14 AR covers 0.87, 0.60, 0.64, 0.86, 0.92 at $n=250,\dots,5000$ and Wald 0.98, 0.79, 0.65, 0.86, 0.92, while Gaffke covers 0.97 to 0.99. In E15 every method covers, but Gaffke is still 1.30 times the efficient width at $n=5000$ (E14: 1.18), while AR and Wald are at it.
+\item \textbf{E13} (Smucler et al., weak). Wald is the single point $\{1\}$ in 34\% to 79\% of samples: with no treated complier in the sample, $Y'=A$ exactly and its standard error is 0. It covers 9\% to 15\%. Gaffke and AR return $[-1,1]$ (median width 2) and cover 0.952 to 0.957 and 0.949 to 0.953.
+\end{itemize}
+
+\section{Real data}\label{sec:real}
+Each data set is treated as the population: the target is its Wald ratio, and $e$ is its share of $Z=1$. Samples of size $n\in\{250,500,1000,2000,5000\}$ are drawn from it with replacement (5{,}000 per $n$), so each sample is an exact draw from a population with known $\Psi$ and known $e$. The right panel shows the three intervals on the full data. Script: \texttt{real\_data\_experiment.py}.
+\begin{itemize}
+\needspace{8cm}\item \textbf{Vitamin A trial} (Sommer and Zeger 1991; the six cell counts of Imbens and Rubin 1997): 23{,}682 children, $Z$ = village assigned to supplements, $A$ = received them (nobody in control villages did, so noncompliance is one-sided), $Y$ = died (0.5\%). $\Psi=-3.23$ deaths per 1000. Villages were randomized; like Imbens and Rubin we ignore the clustering. At $n=250$ a sample has about 1.3 deaths and 28\% of samples have none; AR and Wald then return an interval of width about 0 at 0 and miss $\Psi$, so they cover 0.71 at $n=250$, 0.91 at $n=500$ and 0.93 at $n=1000$. Gaffke covers 0.96 to 0.99 and is 2.6 times the efficient width at $n=250$, 1.2 times at $n=5000$.
+\par\smallskip\noindent\includegraphics[width=\linewidth]{results/vitamin_a.pdf}
+\needspace{8cm}\item \textbf{College proximity} (Card 1995; NLS Young Men, data set \texttt{card} of the R package wooldridge): 3{,}010 men, $Z$ = grew up near a four-year college ($e=0.68$; not randomized, which does not matter for checking inference on the Wald ratio of the data), $A$ = some college (at least 13 years of schooling), $Y$ = log wage rescaled to $[0,1]$. First stage 0.12 ($F\approx3$ at $n=250$, 40 on the full data), $\Psi=0.40$. Strong confounding: the naive treated-minus-untreated difference is 0.06, against $\Psi=0.40$, as in E7. Wald under-covers (0.91 at $n=250$, 0.92 at 500, 0.94 at 1000 and 2000), while Gaffke covers 0.96 to 0.99 and AR 0.946 to 0.972.
+\par\smallskip\noindent\includegraphics[width=\linewidth]{results/card.pdf}
+\needspace{8cm}\item \textbf{Same-sex siblings} (Angrist and Evans 1998; 1980 census extract: data set \texttt{Fertility} of the R package AER): 254{,}654 mothers, $Z$ = first two children of the same sex ($e=0.506$), $A$ = third child, $Y$ = worked in 1979. First stage 0.068 ($F\approx5$ at $n=1000$), $\Psi=-0.138$. A weak-instrument case on real data: every method covers (Gaffke 0.951 to 0.973, AR 0.949 to 0.961, Wald over-covers), and all valid intervals are $[-1,1]$ up to $n=500$.
+\par\smallskip\noindent\includegraphics[width=\linewidth]{results/angrist_evans.pdf}
+\end{itemize}
+
+\section{Have these environments been used before?}
+E1--E11 and E14--E15 are our own construction, built from ingredients the literature uses (E14--E15: rare outcomes as in Loh and Richardson 2013, an unbalanced instrument as in E10--E11). E12--E13 reproduce Smucler, Lanni, Masip (2025).
+\begin{itemize}
+\item \textbf{E1--E4 (binary $A$, principal strata).} Closest: Ma (2023), \href{https://github.com/yukunma/Identification-Robust-LATE}{public code}: latent always/never-taker/complier types, $N=500$, $\dim X=100$, 2500 replications, unbounded Gaussian $Y$. In the code the type is drawn with \texttt{rbinom(N, size=2, prob=c(p.U0,p.U1,p.U2))}, which in R uses only \texttt{p.U0}, so the complier share is about $0.12$--$0.13$ rather than the intended $0.45$--$0.5$ (our reading, checked by simulation). The published version may differ.
+Also close: Smucler, Lanni, Masip (2025), \href{https://github.com/david26694/simulations-score-confidence-set}{code} read: $Z\sim\Bern(0.5)$, $A=\1\{\pi Z\1\{X>0\}+U>0\}$, $Y=2\operatorname{sign}(U)$ (LATE $=0$), weak $\pi=0.15/\sqrt n$, strong $\pi=5$, $n\in\{1500,\dots,12000\}$. Its weak first stage is $\tfrac12\{\Phi(0)-\Phi(-\pi)\}\approx0.0008$ at $n=1500$, so $F\approx0$: effectively unidentified, far weaker than E1 or E3. We include it as E12--E13 (Section~2).
+Wang \& Tchetgen Tchetgen (2018), \href{https://arxiv.org/abs/1611.09925}{arXiv:1611.09925}, use binary $Z,A,Y$ with compliance $\delta^D(X)=\tanh(\beta'X)\approx0.25$--$0.46$, $n=500$, but no weak setting (no public code found).
+\item \textbf{E3--E4 ($J=1$).} The single-stratum binary-IV design with a complier share is standard, but we found no paper with exactly these values. Our $\gamma=0.5$ is the share Ma's code intends for its strong setting. Our weak $\gamma=0.05$ is chosen so that $F\approx2$, the value one stratum of E1 has.
+\item \textbf{E5--E6 (continuous $A$).} The weak-IV econometrics designs (Staiger--Stock 1997; Mikusheva 2010; Lee, McCrary, Moreira, Porter 2022) all use a continuous endogenous regressor, but in a linear Gaussian model with unbounded $A$ and $Y$, strength set by the concentration parameter ($\lambda\in\{1,2,4,8\}$ in Mikusheva; $E[F]=f_0^2+1$ with $f_0\in\{1,3,9\}$ in Lee et al.). We found no paper with a bounded Beta treatment and a binary instrument. E5--E6 are the bounded analogue: E5 has $F\approx3.6$, inside the range those papers call weak.
+\end{itemize}
+Smucler et al.\ and Ma were checked against their public code; Wang--Tchetgen Tchetgen was read from a fetched summary of the PDF.
+\end{document}
